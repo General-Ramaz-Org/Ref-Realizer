@@ -4,5 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Upload a basketball clip and get the call: foul, shouldn't be a foul, or good no-call (NFHS rules).",
-  "engines": { "node": ">=18" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=20" }
 }

@@ -7,46 +7,74 @@ The AI film room for high school basketball refs. Created by Noah H and Emanuel 
 - **Intramural Review System**: a replay booth page for the lunch league, with team names and one challenge each.
 - **Training mode**: grade the AI's calls, and it uses your corrections as lessons.
 
-You can run this website yourself, for free, in about 15 minutes. You need three free accounts: **GitHub** (holds the code), **Vercel** (runs the website) and **Anthropic** (the AI). The AI is the only part that costs money. You pay a small amount per clip from credits you add, and the current prices are at https://www.anthropic.com/pricing.
+The site runs on **DigitalOcean App Platform**. You need four accounts:
+
+| Account | What it does | Cost |
+| --- | --- | --- |
+| **GitHub** | Holds the code | Free |
+| **DigitalOcean** | Runs the website | Paid monthly plan. See https://www.digitalocean.com/pricing/app-platform |
+| **Anthropic** | The AI that makes the calls | Pay per clip from credits you add. See https://www.anthropic.com/pricing |
+| **Upstash** | Stores refs, games, calls and training | Free plan is enough |
 
 ---
 
 ## 1. Put the code on GitHub
-1. Make a free account at https://github.com.
-2. Click **+ → New repository**. Name it `ref-revitalizer` and click **Create repository**.
-3. On the new repo page, click **uploading an existing file**. Drag in **everything inside** the unzipped `ref-revitalizer` folder (`api`, `lib`, `public`, `package.json`, `vercel.json`, `README.md`). Then click **Commit changes**.
+The code is already in this repo. The website lives in the `ref-revitalizer-all/website` folder. You'll point DigitalOcean at that folder in step 2.
 
-## 2. Put the website online with Vercel
-1. Go to https://vercel.com and choose **Sign up with GitHub**.
-2. Click **Add New → Project**. Pick `ref-revitalizer` and click **Import**, then **Deploy**. You don't need to change any settings.
-3. Vercel gives you a link like `ref-revitalizer.vercel.app`. The site is live, but it can't make calls until you finish steps 3 and 4.
+## 2. Create the app on DigitalOcean
+1. Sign in at https://cloud.digitalocean.com and click **Create → App Platform**.
+2. Choose **GitHub** as the source. Allow DigitalOcean to access the repo, then pick it and the `main` branch.
+3. Set **Source Directory** to `ref-revitalizer-all/website`.
+4. Leave **Autodeploy** on. Every push to `main` will then update the live site.
+5. DigitalOcean should find a **Node.js web service**. Check that these settings match:
+   - **Build Command**: leave it empty (there's nothing to build)
+   - **Run Command**: `npm start`
+   - **HTTP Port**: `8080`
+6. Pick the smallest size plan. Don't click **Create App** yet: add the settings in steps 3 to 5 first. You can also add them later under **Settings → App-Level Environment Variables**.
 
 ## 3. Add the AI key
 1. Go to https://console.anthropic.com, sign up, and add some credits under **Billing**.
-2. Go to **API Keys → Create Key** and copy the key. It starts with `sk-ant-`. Keep it secret.
-3. In Vercel, open your project and go to **Settings → Environment Variables**. Add:
-   - Name `ANTHROPIC_API_KEY`, Value: your key
+2. Go to **API Keys → Create Key** and copy the key. It starts with `sk-ant-`.
+3. In DigitalOcean, add an environment variable:
+   - Key `ANTHROPIC_API_KEY`, Value: your key. **Tick Encrypt.**
 
-## 4. Turn on training storage (free)
-1. In Vercel, open your project and go to the **Storage** tab. Click **Create Database**, choose **Upstash for Redis** and pick the free plan.
-2. Connect it to the `ref-revitalizer` project. This adds the storage settings for you automatically.
+## 4. Turn on storage (free)
+1. Go to https://console.upstash.com and create a **Redis** database on the free plan. Pick the region closest to your DigitalOcean app.
+2. Open the database and find the **REST API** section. Copy the URL and the token.
+3. In DigitalOcean, add two environment variables:
+   - Key `UPSTASH_REDIS_REST_URL`, Value: the REST URL
+   - Key `UPSTASH_REDIS_REST_TOKEN`, Value: the REST token. **Tick Encrypt.**
 
 ## 5. Set a coach code (recommended)
-This stops other visitors from deleting refs, games and calls, or changing the training. In **Settings → Environment Variables**, add:
-- Name `COACH_CODE`, Value: any password you like
+The coach code stops other visitors from deleting refs, games and calls, or changing the training. Add:
+- Key `COACH_CODE`, Value: any password you like. **Tick Encrypt.**
 
 The first time someone deletes something or saves training, the site asks for this code and remembers it on that device.
 
-## 6. Redeploy
-Go to **Deployments**, click **⋯** on the newest one, then click **Redeploy**. Your site is ready. Open the link and try a clip.
+## 6. Launch
+Click **Create App** (or **Save**, if you added the settings later, and let it redeploy). When the deploy finishes, DigitalOcean gives you a link like `ref-revitalizer-xxxxx.ondigitalocean.app`. Open it and try a clip.
 
 ### Optional
-- **Your own web address:** go to **Settings → Domains**. You can use a domain you buy, like `refrevitalizer.com`.
-- **Different AI model:** add `ANTHROPIC_MODEL`, for example `claude-opus-5-5` for the strongest model, which costs more per clip. The default is `claude-sonnet-5-5`.
+- **Your own web address:** go to **Settings → Domains** and add a domain you own, like `refrevitalizer.com`.
+- **Different AI model:** add `ANTHROPIC_MODEL`. For example, `claude-opus-5-5` is the strongest model and costs more per clip. The default is `claude-sonnet-5-5`.
+
+---
+
+## Running it on your own computer
+1. Install Node.js 20.6 or newer from https://nodejs.org.
+2. In this folder, copy `.env.example` to `.env` and fill in your keys. `.env` is git-ignored, so your keys stay off GitHub.
+3. Run:
+   ```sh
+   node --env-file=.env server.js
+   ```
+   Then open http://localhost:8080.
+
+**Never put keys in the code or in `public/`.** Everything in `public/` is sent to every visitor's browser.
 
 ---
 
 ## How it works
+- `server.js` is the web server. It serves `public/` and passes `/api/...` requests to the files in `api/`. It has no dependencies, so there's nothing to install.
 - `public/index.html` is the whole website. The video stays on the person's phone. The page takes 12 still frames from the clip and sends only those.
 - `api/call.js` sends the frames and your training lessons to the AI, then returns the call. Your API key stays on the server and never reaches visitors.
 - `api/training.js` saves, lists and deletes graded clips.
