@@ -13,7 +13,7 @@ The site runs on **DigitalOcean App Platform**. You need four accounts:
 | --- | --- | --- |
 | **GitHub** | Holds the code | Free |
 | **DigitalOcean** | Runs the website | Paid monthly plan. See https://www.digitalocean.com/pricing/app-platform |
-| **Anthropic** | The AI that makes the calls | Pay per clip from credits you add. See https://www.anthropic.com/pricing |
+| **OpenRouter** | The AI that makes the calls | Pay per clip from credits you add. Each model's price is listed at https://openrouter.ai/models |
 | **Upstash** | Stores refs, games, calls and training | Free plan is enough |
 
 ---
@@ -33,10 +33,10 @@ The code is already in this repo. The website lives in the `ref-revitalizer-all/
 6. Pick the smallest size plan. Don't click **Create App** yet: add the settings in steps 3 to 5 first. You can also add them later under **Settings → App-Level Environment Variables**.
 
 ## 3. Add the AI key
-1. Go to https://console.anthropic.com, sign up, and add some credits under **Billing**.
-2. Go to **API Keys → Create Key** and copy the key. It starts with `sk-ant-`.
+1. Go to https://openrouter.ai, sign up, and add some credits under **Credits**.
+2. Go to **Keys → Create Key** and copy the key. It starts with `sk-or-`. You can give the key a credit limit so it can't spend more than you allow.
 3. In DigitalOcean, add an environment variable:
-   - Key `ANTHROPIC_API_KEY`, Value: your key. **Tick Encrypt.**
+   - Key `OPENROUTER_API_KEY`, Value: your key. **Tick Encrypt.**
 
 ## 4. Turn on storage (free)
 1. Go to https://console.upstash.com and create a **Redis** database on the free plan. Pick the region closest to your DigitalOcean app.
@@ -56,7 +56,7 @@ Click **Create App** (or **Save**, if you added the settings later, and let it r
 
 ### Optional
 - **Your own web address:** go to **Settings → Domains** and add a domain you own, like `refrevitalizer.com`.
-- **Different AI model:** add `ANTHROPIC_MODEL`. For example, `claude-opus-5-5` is the strongest model and costs more per clip. The default is `claude-sonnet-5-5`.
+- **Different AI model:** add `OPENROUTER_MODEL` with any model ID from https://openrouter.ai/models that accepts images. The default is `anthropic/claude-sonnet-5.5`. For example, `anthropic/claude-opus-5.5` is stronger and costs more per clip, and `google/gemini-3.8-flash` is cheaper.
 
 ---
 
@@ -81,4 +81,4 @@ Click **Create App** (or **Save**, if you added the settings later, and let it r
 - `api/data.js` handles the ref folders: refs, their games, and the saved calls with replay frames.
 - `lib/store.js` handles storage, and `lib/seed-training.js` holds your first 4 examples.
 
-**Heads up:** anyone who has your link can make calls, and each call uses your AI credits. To limit spending, set a monthly limit in the Anthropic console under **Limits**.
+**Heads up:** anyone who has your link can make calls, and each call uses your AI credits. To limit spending, set a credit limit on your key in OpenRouter under **Keys**.

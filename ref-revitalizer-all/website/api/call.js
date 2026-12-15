@@ -6,7 +6,7 @@ import { allRows, storeReady } from '../lib/store.js';
 
 const NAME = { foul: 'Defensive foul', offensive_foul: 'Offensive foul', travel: 'Travel', no_foul: "Shouldn't be a foul", good_no_call: 'Good no-call' };
 const CTX = { intramural: 'This is a school intramural lunch-league game, probably filmed on a phone from the sideline. Judge it by standard high school (NFHS) basketball rules.' };
-const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
+const MODEL = process.env.OPENROUTER_MODEL || 'anthropic/claude-sonnet-5.5';
 const mmss = t => { t = Math.max(0, Number(t) || 0); const m = Math.floor(t / 60), x = t - m * 60; return `${m}:${x < 10 ? '0' : ''}${x.toFixed(1)}`; };
 
 function lessons(rows) {
@@ -42,21 +42,23 @@ ${lessons(rows)}Apply NFHS principles: legal guarding position, verticality, air
 
 Reply with ONLY JSON: {"call":"foul"|"offensive_foul"|"travel"|"no_foul"|"good_no_call","frame":number of the frame showing the decisive moment,"type":"short foul or violation type, or empty","why":"2-3 plain sentences explaining the call, citing frame numbers","rule":"NFHS rule reference","confidence":"low"|"medium"|"high"}`;
 
-async function askClaude(frames, prompt) {
+// OpenRouter uses the OpenAI-style chat format. Any model there that accepts images will work.
+async function askAI(frames, prompt) {
   const content = [];
   frames.forEach((f, i) => {
     content.push({ type: 'text', text: `Frame #${i + 1} (${mmss(f.t)})` });
-    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: String(f.data) } });
+    content.push({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${String(f.data)}` } });
   });
   content.push({ type: 'text', text: prompt });
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
-    headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'content-type': 'application/json', 'x-title': 'Ref Revitalizer' },
     body: JSON.stringify({ model: MODEL, max_tokens: 800, messages: [{ role: 'user', content }] }),
   });
-  const j = await r.json();
-  if (!r.ok) throw new Error('AI error: ' + (j?.error?.message || r.status));
-  const text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error('AI error: ' + (j?.error?.message || r.status));
+  const msg = j.choices?.[0]?.message?.content;
+  const text = Array.isArray(msg) ? msg.map(b => b.text || '').join('') : String(msg || '');
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) throw new Error("The AI didn't give a clear answer. Try again.");
   return JSON.parse(m[0]);
@@ -64,7 +66,7 @@ async function askClaude(frames, prompt) {
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
-  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'The site owner has not added an AI key yet (see README, step 3).' });
+  if (!process.env.OPENROUTER_API_KEY) return res.status(500).json({ error: 'The site owner has not added an AI key yet (see README, step 3).' });
 
   const b = req.body || {};
   const mode = b.mode === 'scan' ? 'scan' : 'judge';
@@ -73,13 +75,13 @@ export default async function handler(req, res) {
 
   try {
     if (mode === 'scan') {
-      const out = await askClaude(frames, scanPrompt(frames.length, b.duration));
+      const out = await askAI(frames, scanPrompt(frames.length, b.duration));
       out.frame = Math.min(frames.length, Math.max(1, Math.round(Number(out.frame) || 1)));
       return res.status(200).json(out);
     }
     let rows = [];
     if (storeReady()) { try { rows = await allRows(); } catch { /* judge anyway without lessons */ } }
-    const out = await askClaude(frames, judgePrompt(frames.length, b.a, b.b, b.scanWhat, rows, b.ctx));
+    const out = await askAI(frames, judgePrompt(frames.length, b.a, b.b, b.scanWhat, rows, b.ctx));
     if (!NAME[out.call]) { out.call = 'good_no_call'; out.confidence = 'low'; }
     return res.status(200).json(out);
   } catch (e) {
