@@ -355,6 +355,21 @@ body[data-pg=pgIM] #topbar .stripes,body[data-pg=pgIM] #topbar h1,body[data-pg=p
 .foot{margin-top:36px;font-size:13px;color:var(--mute);max-width:56ch;margin-inline:auto}
 @media(max-width:600px){.pick{gap:6px}.log li{grid-template-columns:64px minmax(0,1fr) auto}.log img{width:64px;height:44px}.lights{gap:6px}.light{padding:10px 4px}.screen{aspect-ratio:4/3}.drop .big{width:72px;height:72px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* accounts */
+#authSheet{z-index:30;background:rgba(10,5,2,.92)}
+.aform{width:min(440px,100%)}
+.aform .ahead{text-align:center}
+.aform .ahead .stripes{margin-bottom:10px}
+.aform h3{text-align:center}
+.aform .btn.pri{justify-content:center}
+.amsg{min-height:1.4em;margin:0;font-weight:600;text-align:center;color:var(--mute)}
+.amsg.err{color:#ff8a80}.amsg.good{color:var(--clean)}
+.alinks{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;font-size:15px}
+.alinks button{background:none;border:0;color:#ffd2ad;font:600 15px Barlow;text-decoration:underline;cursor:pointer;padding:6px 2px;min-height:44px}
+.alinks button:focus-visible{outline:3px solid var(--orange);outline-offset:2px;border-radius:4px}
+.userbar{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin:-12px 0 18px;color:var(--mute);font-weight:600;font-size:15px}
+.userbar b{color:var(--ink);overflow-wrap:anywhere}
+.userbar .btn{min-height:40px;padding:6px 16px;font-size:15px}
 </style>
 </head>
 <body>
@@ -427,6 +442,8 @@ body[data-pg=pgIM] #topbar .stripes,body[data-pg=pgIM] #topbar h1,body[data-pg=p
     <span><b id="stN">0</b> clips trained</span>
     <span>AI right <b id="stAcc">–</b></span>
   </div>
+
+  <div class="userbar" id="userbar" hidden>Signed in as <b id="userEmail"></b><button type="button" class="btn" id="signOut">Sign out</button></div>
 
   <nav class="tabs" aria-label="Pages">
     <a href="#review" id="tabReview">🏀 Make the call</a>
@@ -620,6 +637,88 @@ body[data-pg=pgIM] #topbar .stripes,body[data-pg=pgIM] #topbar h1,body[data-pg=p
     <div class="gact"><button type="submit" class="btn pri">Save code</button><button type="button" class="btn" id="codeCancel">Cancel</button></div>
   </form>
 </div>
+
+<div class="sheet" id="authSheet" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <form class="gform aform" id="authForm" novalidate>
+    <div class="ahead"><div class="stripes"></div></div>
+    <h3 id="authTitle">Sign in</h3>
+    <p class="gnote" id="authNote" hidden></p>
+    <label id="aEmailL">Email<input id="aEmail" type="email" autocomplete="email" required></label>
+    <label id="aCodeL" hidden>Code from the email<input id="aCode" inputmode="numeric" autocomplete="one-time-code"></label>
+    <label id="aPassL">Password<input id="aPass" type="password" autocomplete="current-password" minlength="8"></label>
+    <label id="aPass2L" hidden>Type the password again<input id="aPass2" type="password" autocomplete="new-password"></label>
+    <p class="amsg" id="authMsg" role="status" aria-live="polite"></p>
+    <button type="submit" class="btn pri" id="authGo">Sign in</button>
+    <div class="alinks" id="authLinks"></div>
+  </form>
+</div>
+
+<script>
+/* Accounts. The page asks our server (/auth/...), which talks to the accounts service. */
+{
+const $=id=>document.getElementById(id);
+const sheet=$('authSheet'),form=$('authForm'),msg=$('authMsg');
+const MODES={
+  signin:{title:'Sign in',go:'Sign in',fields:['aEmailL','aPassL'],links:[['register','Create an account'],['forgot','Forgot password?']]},
+  register:{title:'Create an account',go:'Create account',note:"We'll email you a code to confirm it's you.",fields:['aEmailL','aPassL','aPass2L'],links:[['signin','I already have an account']]},
+  verify:{title:'Check your email',go:'Confirm email',note:'Enter the code we just emailed you.',fields:['aEmailL','aCodeL'],links:[['signin','Back to sign in']]},
+  forgot:{title:'Reset password',go:'Email me a code',note:"Enter your email and we'll send you a reset code.",fields:['aEmailL'],links:[['signin','Back to sign in']]},
+  reset:{title:'Choose a new password',go:'Change password',note:'Enter the code from the email and your new password.',fields:['aEmailL','aCodeL','aPassL','aPass2L'],links:[['forgot','Send a new code'],['signin','Back to sign in']]},
+};
+let mode='signin',busy=false;
+function say(t,kind){msg.textContent=t||'';msg.className='amsg'+(kind?' '+kind:'')}
+function setMode(m,note){
+  mode=m;const M=MODES[m];
+  $('authTitle').textContent=M.title;$('authGo').textContent=M.go;
+  $('authNote').textContent=note||M.note||'';$('authNote').hidden=!(note||M.note);
+  for(const id of ['aEmailL','aCodeL','aPassL','aPass2L'])$(id).hidden=!M.fields.includes(id);
+  $('aPass').autocomplete=m==='signin'?'current-password':'new-password';
+  $('aPass').value='';$('aPass2').value='';if(m!=='verify'&&m!=='reset')$('aCode').value='';
+  const L=$('authLinks');L.textContent='';
+  for(const [to,label] of M.links){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>{say('');setMode(to)});L.append(b)}
+  const first=M.fields.map(id=>$(id).querySelector('input')).find(i=>!i.value)||$(M.fields[0]).querySelector('input');
+  if(!sheet.hidden)first.focus();
+}
+async function call(path,body){
+  const r=await fetch('/auth/'+path,{method:body?'POST':'GET',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.error||('Server error '+r.status)),{status:r.status});
+  return j;
+}
+function signedIn(user){
+  sheet.hidden=true;document.body.classList.remove('locked');
+  $('userEmail').textContent=user.email||'';$('userbar').hidden=false;
+}
+function show(){
+  $('userbar').hidden=true;sheet.hidden=false;
+  if(mode!=='verify'&&mode!=='reset')setMode('signin');else setMode(mode);
+}
+window.rrAuth={show};
+form.addEventListener('submit',async e=>{
+  e.preventDefault();if(busy)return;
+  const email=$('aEmail').value.trim(),password=$('aPass').value,code=$('aCode').value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return say('Enter a valid email.','err');
+  if((mode==='register'||mode==='reset')&&password.length<8)return say('Use a password with at least 8 characters.','err');
+  if((mode==='register'||mode==='reset')&&password!==$('aPass2').value)return say("The passwords don't match.",'err');
+  if(mode==='signin'&&!password)return say('Enter your password.','err');
+  if((mode==='verify'||mode==='reset')&&!code)return say('Enter the code from the email.','err');
+  busy=true;$('authGo').disabled=true;say('One moment…');
+  try{
+    if(mode==='signin'){await call('login',{email,password});location.reload();return}
+    if(mode==='register'){const j=await call('register',{email,password});setMode('verify');say(j.message,'good');return}
+    if(mode==='verify'){const j=await call('verify',{email,code});setMode('signin');say(j.message,'good');return}
+    if(mode==='forgot'){const j=await call('reset',{email});setMode('reset');say(j.message,'good');return}
+    if(mode==='reset'){const j=await call('reset/confirm',{email,code,password});setMode('signin');say(j.message,'good');return}
+  }catch(err){
+    say(err.message,'err');
+    if(mode==='signin'&&/verif/i.test(err.message))setTimeout(()=>{setMode('verify',"Your email isn't confirmed yet. Enter the code we emailed you.")},50);
+  }finally{busy=false;$('authGo').disabled=false}
+});
+$('signOut').addEventListener('click',async()=>{try{await call('logout',{})}catch(e){}location.reload()});
+setMode('signin');say('Checking your sign-in…');
+call('me').then(j=>signedIn(j.user)).catch(()=>{say('');setMode('signin')});
+}
+</script>
 
 <script>
 {
@@ -900,6 +999,7 @@ function code(){try{return localStorage.getItem('rr-code')||''}catch(e){return '
 async function api(method,url,body){
   const res=await fetch(url,{method,headers:{'content-type':'application/json','x-coach-code':code()},body:body?JSON.stringify(body):undefined});
   const j=await res.json().catch(()=>({}));
+  if(res.status===401&&j.signin){if(window.rrAuth)rrAuth.show();throw new Error('Sign in first.')}
   if(res.status===401){$('codein').value=code();$('codeSheet').hidden=false;$('codein').focus();throw new Error('Enter the coach code, then try again.')}
   if(!res.ok||j.error)throw new Error(j.error||('Server error '+res.status));
   return j;

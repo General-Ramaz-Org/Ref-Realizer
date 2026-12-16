@@ -1,10 +1,12 @@
 // Small web server for DigitalOcean App Platform (or any Node host).
-// It serves public/ and sends /api/<name> requests to api/<name>.js.
+// It serves public/, sends /auth/... to lib/auth.js, and sends /api/<name> to api/<name>.js.
+// Every /api request needs a signed-in user.
 // It has no dependencies. Start it with: npm start
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleAuth, currentUser } from './lib/auth.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -44,14 +46,18 @@ const server = http.createServer(async (req, res) => {
   addHelpers(res);
   const url = new URL(req.url, 'http://localhost');
 
+  const auth = url.pathname.match(/^\/auth\/(register|verify|login|logout|me|reset|reset\/confirm)\/?$/);
   const m = url.pathname.match(/^\/api\/([a-z]+)\/?$/);
-  if (m) {
-    const handler = API[m[1]];
-    if (!handler) return res.status(404).json({ error: 'Not found.' });
+  if (auth || m) {
+    const handler = m && API[m[1]];
+    if (m && !handler) return res.status(404).json({ error: 'Not found.' });
     try {
       req.query = Object.fromEntries(url.searchParams);
       const raw = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) ? await readBody(req) : '';
       try { req.body = raw ? JSON.parse(raw) : {}; } catch { return res.status(400).json({ error: 'Bad JSON.' }); }
+      if (auth) return await handleAuth(req, res, auth[1]);
+      req.user = await currentUser(req);
+      if (!req.user) return res.status(401).json({ error: 'Sign in first.', signin: true });
       return await handler(req, res);
     } catch (e) {
       if (!res.headersSent) return res.status(e.code === 413 ? 413 : 500).json({ error: e.message });
