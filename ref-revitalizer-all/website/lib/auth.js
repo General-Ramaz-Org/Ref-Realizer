@@ -12,7 +12,7 @@
 //   POST /auth/reset/confirm  { email, code, password }  -> { ok, message }
 
 const BASE = (process.env.AUTH_API_URL || 'https://fastapi-template-app-entxr.ondigitalocean.app').replace(/\/+$/, '');
-const APP = process.env.AUTH_APP_NAME || 'Ref-Realizer';
+const APP = process.env.AUTH_APP_NAME || 'ref-realizer';
 const COOKIE = 'rr_session';
 const WEEK = 7 * 24 * 3600;
 const CHECK_MS = 60_000; // how long a "yes, signed in" answer is reused before asking the service again

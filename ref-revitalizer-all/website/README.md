@@ -52,7 +52,7 @@ The coach code stops other signed-in people from deleting refs, games and calls,
 The first time someone deletes something or saves training, the site asks for this code and remembers it on that device.
 
 ## 6. Accounts (already set up)
-Visitors must create an account and sign in before they can use the site. This keeps strangers from spending your AI credits. Accounts are handled by a shared accounts service (https://fastapi-template-app-entxr.ondigitalocean.app/docs) under the app name **Ref-Realizer**. You don't need to add anything for this.
+Visitors must create an account and sign in before they can use the site. This keeps strangers from spending your AI credits. Accounts are handled by a shared accounts service (https://fastapi-template-app-entxr.ondigitalocean.app/docs) under the app name **ref-realizer**. You don't need to add anything for this.
 
 - **Create an account:** email and password. The service emails a code, and the person enters it to confirm their email.
 - **Sign in / Sign out:** the sign-in lasts 7 days on that device.
@@ -60,7 +60,7 @@ Visitors must create an account and sign in before they can use the site. This k
 
 Optional settings, only if the service moves or you use a different app name:
 - `AUTH_API_URL`: the accounts service address
-- `AUTH_APP_NAME`: the app name (default `Ref-Realizer`)
+- `AUTH_APP_NAME`: the app name (default `ref-realizer`)
 
 ## 7. Launch
 Click **Create App** (or **Save**, if you added the settings later, and let it redeploy). When the deploy finishes, DigitalOcean gives you a link like `ref-revitalizer-xxxxx.ondigitalocean.app`. Open it, create an account, and try a clip.
